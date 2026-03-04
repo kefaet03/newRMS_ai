@@ -1,0 +1,235 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!10}
+}
+
+\title{\textbf{neoRMS AI Modules Documentation}}
+\author{CSE 4100}
+\date{}
+
+\begin{document}
+\maketitle
+
+%=============================================================================
+\section{AM1 -- Food Recommendation Engine}
+%=============================================================================
+
+\subsection*{Algorithm}
+Probabilistic recommendation using \textbf{Conditional Probability}.
+\begin{itemize}[nosep]
+    \item Calculates $P(\text{item})$ from order frequency
+    \item Calculates $P(\text{item}_j \mid \text{item}_i)$ from co-occurrence
+    \item Recommends items with highest conditional probability given already ordered items
+\end{itemize}
+
+\subsection*{Input (from Database)}
+\begin{lstlisting}[language=SQL]
+SELECT o.id AS order_id, mp.productTitle AS item_name
+FROM "Order" o
+JOIN "OrderItem" oi ON o.id = oi.orderId
+JOIN "MenuProduct" mp ON oi.menuItemId = mp.id
+WHERE o.restaurantId = '<restaurant_id>'
+  AND o.isDeleted = false
+  AND oi.isDeleted = false;
+\end{lstlisting}
+
+\textbf{Input Format:}
+\begin{lstlisting}[language=Python]
+# Order history dictionary
+order_history: dict[str, list[str]]
+# Example: {"ORD001": ["Biryani", "Borhani"], "ORD002": ["Pasta", "Coke"]}
+
+# Items already ordered by current customer
+already_ordered: list[str]
+# Example: ["Kacchi Biryani", "Borhani"]
+\end{lstlisting}
+
+\subsection*{Output}
+\begin{lstlisting}[language=Python]
+list[str]  # Top 3 recommended items
+# Example: ["Chicken Roast", "Firni", "Beef Tehari"]
+\end{lstlisting}
+
+\subsection*{How to Run}
+\begin{lstlisting}[language=bash]
+cd AM1
+python recommendation_engine.py
+\end{lstlisting}
+
+\subsection*{IDE}
+VS Code
+
+\subsection*{Important Notes}
+\begin{itemize}[nosep]
+    \item No external dependencies (uses Python standard library only)
+    \item Always returns exactly 3 recommendations
+    \item Model builds probability tables from order history at initialization
+\end{itemize}
+
+%=============================================================================
+\section{AM4 -- Restaurant Review Complaint Analyzer}
+%=============================================================================
+
+\subsection*{Algorithm}
+LLM-based complaint extraction using \textbf{Google Gemini 2.5 Flash} (FREE tier).
+\begin{itemize}[nosep]
+    \item Prefilters reviews (skips $<$ 10 characters)
+    \item Extracts complaints via Gemini API
+    \item Groups complaints by item, issue, and category
+\end{itemize}
+
+\subsection*{Input (from Database)}
+\begin{lstlisting}[language=SQL]
+SELECT r.comment
+FROM "Review" r
+WHERE r.isDeleted = false
+  AND r.comment IS NOT NULL
+  AND LENGTH(r.comment) >= 10;
+\end{lstlisting}
+
+\textbf{Input Format:}
+\begin{lstlisting}[language=Python]
+list[str]  # List of review strings
+# Example: ["Food was cold", "Service too slow", "Biryani was delicious"]
+\end{lstlisting}
+
+\subsection*{Output}
+\begin{lstlisting}[language=JSON]
+{
+  "summary": {
+    "total_reviews": 50,
+    "kept_reviews": 30,
+    "ignored_reviews": 20,
+    "total_complaints": 15
+  },
+  "complaints_grouped": {
+    "burger": {"cold": {"count": 4, "category": "temperature"}}
+  },
+  "complaints_raw": [
+    {"item": "burger", "issue": "cold", "category": "temperature"}
+  ]
+}
+\end{lstlisting}
+
+\textbf{Complaint Categories:}
+\texttt{temperature} $|$ \texttt{taste} $|$ \texttt{quality} $|$ \texttt{cooking} $|$ \texttt{service} $|$ \texttt{hygiene} $|$ \texttt{other}
+
+\subsection*{How to Run}
+\begin{lstlisting}[language=bash]
+cd AM4
+pip install -r requirements.txt
+# Set GEMINI_API_KEY environment variable
+python run_demo.py
+\end{lstlisting}
+
+\subsection*{IDE}
+VS Code
+
+\subsection*{Important Notes}
+\begin{itemize}[nosep]
+    \item Requires \texttt{GEMINI\_API\_KEY} environment variable
+    \item Supports Banglish, Bengali, and English reviews
+    \item Inference time: $\sim$37.5 seconds for 50 reviews
+    \item Output saved to \texttt{complaints\_output.json}
+\end{itemize}
+
+%=============================================================================
+\section{AM42 -- Food Review Sentiment Classifier}
+%=============================================================================
+
+\subsection*{Algorithm}
+\textbf{Logistic Regression} with TF-IDF vectorization.
+\begin{itemize}[nosep]
+    \item 3-class sentiment classification
+    \item TF-IDF with max\_features = 5000
+    \item Train/Test split: 75\% / 25\%
+\end{itemize}
+
+\textbf{Label Mapping:}
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+\textbf{Label} & \textbf{Class} & \textbf{Original Rating} \\
+\midrule
+0 & Negative & 1--2 \\
+1 & Neutral & 3 \\
+2 & Positive & 4--5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Workflow}
+Called when a new review is submitted. The sentiment prediction is stored in the database along with the review.
+
+\subsection*{Input}
+\textbf{Triggered on:} Review creation (before storing to database)
+
+\begin{lstlisting}[language=Python]
+str  # Review comment text from user
+# Example: "Biryani ta oshadharon chilo, meat ekdom soft!"
+\end{lstlisting}
+
+\subsection*{Output (stored to Database)}
+\begin{lstlisting}[language=Python]
+{
+    "sentiment_label": int,       # 0 (Negative), 1 (Neutral), 2 (Positive)
+    "sentiment_scores": list[float]  # [P(Neg), P(Neu), P(Pos)]
+}
+# Example: {"sentiment_label": 2, "sentiment_scores": [0.05, 0.15, 0.80]}
+\end{lstlisting}
+
+\textbf{Fields to add to Review table:}
+\begin{lstlisting}[language=SQL]
+sentiment_label INT,           -- 0, 1, or 2
+sentiment_score_negative FLOAT,
+sentiment_score_neutral FLOAT,
+sentiment_score_positive FLOAT
+\end{lstlisting}
+
+\subsection*{How to Run}
+\begin{lstlisting}[language=bash]
+cd AM42
+pip install -r requirements.txt
+python ml_models.py        # Train models (one-time)
+python test.py             # Test inference
+\end{lstlisting}
+
+\subsection*{IDE}
+VS Code
+
+\subsection*{Important Notes}
+\begin{itemize}[nosep]
+    \item Called at review submission time (real-time inference)
+    \item Output stored alongside review in \texttt{Review} table
+    \item Trained on Bangladeshi food reviews dataset
+    \item Models saved to \texttt{saved\_models/} directory
+    \item TF-IDF vectorizer saved as \texttt{tfidf\_vectorizer.pkl}
+\end{itemize}
+
+%=============================================================================
+\section{Summary -- Database Tables Required}
+%=============================================================================
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{Module} & \textbf{Tables} \\
+\midrule
+AM1 & \texttt{Order}, \texttt{OrderItem}, \texttt{MenuProduct} \\
+AM4 & \texttt{Review} \\
+AM42 & \texttt{Review} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

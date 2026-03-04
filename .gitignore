@@ -1,0 +1,19 @@
+
+AM4/AM4/
+AM42/AM42/
+AM42/AM42/saved_models/naive_bayes.pkl/
+AM42/AM42/saved_models/tfidf_vectorizer.pkl/
+api_server/venv/
+
+
+# Python cache
+**/__pycache__/
+**.pyc
+
+*.zip
+*.json
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

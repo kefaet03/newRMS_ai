@@ -1,0 +1,2 @@
+# Probabilistic Food Recommendation Engine
+# No external dependencies required - uses only Python standard library
