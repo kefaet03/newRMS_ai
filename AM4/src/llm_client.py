@@ -49,7 +49,7 @@ class GeminiClient:
         # api_key = "YOUR_GEMINI_API_KEY_HERE"
         
         # Option 2: Use environment variable (default)
-        api_key = "AIzaSyASxBWk59Wcn0P9M0zo6z1s4ynjJlIhu2k"
+        api_key = "xyz"
         
         if not api_key:
             raise ValueError(
